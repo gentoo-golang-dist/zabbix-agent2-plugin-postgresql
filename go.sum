@@ -187,8 +187,8 @@ golang.org/x/xerrors v0.0.0-20190513163551-3ee3066db522/go.mod h1:I/5z698sn9Ka8T
 golang.org/x/xerrors v0.0.0-20190717185122-a985d3407aa7/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
 golang.org/x/xerrors v0.0.0-20191011141410-1b5146add898/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
 golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
-golang.zabbix.com/sdk v1.2.2-0.20260731063654-5907cc8ac1b6 h1:j02wITgqpNOob/X07dVXMBFALd1TQz3kJb95vqL+9HA=
-golang.zabbix.com/sdk v1.2.2-0.20260731063654-5907cc8ac1b6/go.mod h1:mJB+gOm3ixdWmLIpfqB0UjxZgKm9yjjtFA3pdIXoRcM=
+golang.zabbix.com/sdk v1.2.2-0.20260901050201-27205d754379 h1:3EaRcmktQElwfkIiJbcj+/qQtieTQ/aIXndDtU7+ngE=
+golang.zabbix.com/sdk v1.2.2-0.20260901050201-27205d754379/go.mod h1:mJB+gOm3ixdWmLIpfqB0UjxZgKm9yjjtFA3pdIXoRcM=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
 gopkg.in/check.v1 v1.0.0-20180628173108-788fd7840127/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
 gopkg.in/errgo.v2 v2.1.0/go.mod h1:hNsd1EY+bozCKY1Ytp96fpM3vjJbqLJn88ws8XvfDNI=
