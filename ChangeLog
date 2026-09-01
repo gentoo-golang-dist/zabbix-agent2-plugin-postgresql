@@ -26,6 +26,28 @@ Bug fixes:
 ...G...... [ZBX-26956] fixed problem with connection creation at postresql (opucka)
 
 --------------------------------------------------------------------------------
+Changes for 7.4.15rc1
+
+New features:
+
+Bug fixes:
+
+--------------------------------------------------------------------------------
+Changes for 7.4.14
+
+7.4.14rc1 was released as 7.4.14 without any changes
+
+--------------------------------------------------------------------------------
+Changes for 7.4.14rc1
+
+7.4.13 was released as 7.4.14rc1 without any changes
+
+--------------------------------------------------------------------------------
+Changes for 7.4.13
+
+7.4.13rc1 was released as 7.4.13 without any changes
+
+--------------------------------------------------------------------------------
 Changes for 7.4.13rc1
 
 7.4.12 was released as 7.4.13rc1 without any changes
@@ -400,6 +422,28 @@ Changes for 7.2.0alpha1
 
 New features:
 [ZBXNEXT-9281] added configurable item timeout support (dgoloscapov)
+
+--------------------------------------------------------------------------------
+Changes for 7.0.31rc1
+
+New features:
+
+Bug fixes:
+
+--------------------------------------------------------------------------------
+Changes for 7.0.30
+
+7.0.30rc1 was released as 7.0.30 without any changes
+
+--------------------------------------------------------------------------------
+Changes for 7.0.30rc1
+
+7.0.29 was released as 7.0.30rc1 without any changes
+
+--------------------------------------------------------------------------------
+Changes for 7.0.29
+
+7.0.29rc1 was released as 7.0.29 without any changes
 
 --------------------------------------------------------------------------------
 Changes for 7.0.29rc1
@@ -1072,6 +1116,18 @@ Changes for 6.4.0beta6
 
 [ZBXNEXT-826] switched to Zabbix versioning (yurii)
 [ZBX-22061] fixed custom query read on empty parameter (esneiders)
+
+--------------------------------------------------------------------------------
+Changes for 6.0.49rc1
+
+New features:
+
+Bug fixes:
+
+--------------------------------------------------------------------------------
+Changes for 6.0.48
+
+6.0.48rc1 was released as 6.0.48 without any changes
 
 --------------------------------------------------------------------------------
 Changes for 6.0.48rc1

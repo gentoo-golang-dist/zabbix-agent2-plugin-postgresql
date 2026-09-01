@@ -16,6 +16,7 @@ package plugin
 
 import (
 	"path/filepath"
+	"strconv"
 
 	"golang.zabbix.com/sdk/conf"
 	"golang.zabbix.com/sdk/errs"
@@ -50,18 +51,25 @@ type Session struct {
 
 	// CacheMode for PostgreSQL server.
 	CacheMode string `conf:"name=CacheMode,optional"`
+
+	// Timeout for opening a connection to the database.
+	// json tag is a temporary workaround until metric.SetDefaults() supports integers
+	ConnectionTimeout string `conf:"name=ConnectionTimeout,optional"`
 }
 
 // PluginOptions are options for PostgreSQL connection.
 type PluginOptions struct {
 	System plugin.SystemOptions `conf:"optional"` //nolint:staticcheck
-	// Timeout is the maximum time in seconds for waiting when a connection has to be established.
-	// Default value equals to the global agent timeout.
-	Timeout int `conf:"optional,range=1:30"`
 
-	// CallTimeout is the maximum time in seconds for waiting when a request has to be done.
-	// Default value equals to the global agent timeout.
-	CallTimeout int `conf:"optional,range=1:30"`
+	// LegacyConnectionTimeout timeout used for connections.
+	//
+	// Deprecated: LegacyConnectionTimeout  old timeout value kept for compatibility.
+	LegacyConnectionTimeout int `conf:"name=Timeout,optional,range=1:30"`
+
+	// LegacyItemTimeout timeout used for full item execution.
+	//
+	// Deprecated: LegacyItemTimeout old timeout value kept for compatibility.
+	LegacyItemTimeout int `conf:"name=CallTimeout,optional,range=1:30"`
 
 	// KeepAlive is a time to wait before unused connections will be closed.
 	KeepAlive int `conf:"optional,range=60:900,default=300"`
@@ -82,18 +90,35 @@ type PluginOptions struct {
 // Configure implements the Configurator interface.
 // Initializes configuration structures.
 func (p *Plugin) Configure(global *plugin.GlobalOptions, options any) {
-	if err := conf.UnmarshalStrict(options, &p.options); err != nil {
+	err := conf.UnmarshalStrict(options, &p.options)
+	if err != nil {
 		p.Errf("cannot unmarshal configuration options: %s", err)
 	}
 
 	p.options.setCustomQueriesPathDefault()
 
-	if p.options.Timeout == 0 {
-		p.options.Timeout = global.Timeout
+	if p.options.LegacyConnectionTimeout != 0 {
+		p.Debugf("config value 'Plugins.PostgreSQL.Timeout' is deprecated")
+
+		if p.options.Default.ConnectionTimeout == "" {
+			p.options.Default.ConnectionTimeout = strconv.Itoa(p.options.LegacyConnectionTimeout)
+		}
 	}
 
-	if p.options.CallTimeout == 0 {
-		p.options.CallTimeout = global.Timeout
+	if p.options.LegacyItemTimeout != 0 {
+		p.Debugf("config value 'Plugins.PostgreSQL.CallTimeout' is deprecated")
+	}
+
+	if p.options.Default.ConnectionTimeout == "" {
+		p.options.Default.ConnectionTimeout = strconv.Itoa(global.Timeout)
+	}
+
+	if p.options.LegacyConnectionTimeout == 0 {
+		p.options.LegacyConnectionTimeout = global.Timeout
+	}
+
+	if p.options.LegacyItemTimeout == 0 {
+		p.options.LegacyItemTimeout = global.Timeout
 	}
 }
 
@@ -105,6 +130,44 @@ func (*Plugin) Validate(options any) error {
 	err := conf.UnmarshalStrict(options, &opts)
 	if err != nil {
 		return errs.Wrap(err, "failed to unmarshal configuration options")
+	}
+
+	for k := range opts.Sessions {
+		if opts.Sessions[k].ConnectionTimeout != "" {
+			ct, err := strconv.Atoi(opts.Sessions[k].ConnectionTimeout)
+			if err != nil {
+				return errs.Errorf(
+					"connection timeout '%v' must be an integer for session %s",
+					opts.Sessions[k].ConnectionTimeout,
+					k,
+				)
+			}
+
+			if ct < 1 || ct > 30 {
+				return errs.Errorf(
+					"connection timeout '%v' for session %s must be between 1 and 30",
+					opts.Sessions[k].ConnectionTimeout,
+					k,
+				)
+			}
+		}
+	}
+
+	if opts.Default.ConnectionTimeout != "" {
+		ct, err := strconv.Atoi(opts.Default.ConnectionTimeout)
+		if err != nil {
+			return errs.Errorf(
+				"default connection timeout '%v' must be an integer",
+				opts.Default.ConnectionTimeout,
+			)
+		}
+
+		if ct < 1 || ct > 30 {
+			return errs.Errorf(
+				"default connection timeout '%v' must be between 1 and 30",
+				opts.Default.ConnectionTimeout,
+			)
+		}
 	}
 
 	if opts.CustomQueriesEnabled && opts.CustomQueriesPath != "" && !filepath.IsAbs(opts.CustomQueriesPath) {
