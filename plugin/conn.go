@@ -25,8 +25,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v4/pgxpool"
-	"github.com/jackc/pgx/v4/stdlib"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/omeid/go-yarn"
 	"golang.zabbix.com/sdk/errs"
 	"golang.zabbix.com/sdk/log"
@@ -42,7 +42,7 @@ const (
 	rootCA    = "sslrootcert"
 	cert      = "sslcert"
 	key       = "sslkey"
-	cacheMode = "statement_cache_mode"
+	cacheMode = "default_query_exec_mode"
 
 	// connType
 	disable    = "disable"
@@ -241,14 +241,14 @@ func (c *ConnManager) create(ci connID, details tlsconfig.Details) (*PGConn, err
 	}
 
 	client, err := createClient(
-		createDNS(
+		createDSN(
 			host,
 			port,
 			dbname,
 			ci.uri.User(),
 			ci.uri.Password(),
 			ci.cacheMode,
-			details,
+			&details,
 		),
 		c.connectTimeout,
 	)
@@ -280,25 +280,44 @@ func (c *ConnManager) create(ci connID, details tlsconfig.Details) (*PGConn, err
 	}, nil
 }
 
-func createDNS(host, port, dbname, user, pass, mode string, details tlsconfig.Details) string {
-	dsn := fmt.Sprintf("host=%s port=%s dbname=%s user=%s", host, port, dbname, user)
+//nolint:revive // Arguments are the independent PostgreSQL connection fields encoded into the DSN.
+func createDSN(host, port, dbname, user, pass, mode string, details *tlsconfig.Details) string {
+	values := url.Values{
+		"host":   {host},
+		"port":   {port},
+		"dbname": {dbname},
+		"user":   {user},
+	}
 
-	tmp := map[string]string{
+	optional := map[string]string{
 		password:  pass,
 		sslMode:   string(details.TLSConnect),
 		rootCA:    details.TLSCaFile,
 		cert:      details.TLSCertFile,
 		key:       details.TLSKeyFile,
-		cacheMode: mode,
+		cacheMode: pgxCacheMode(mode),
 	}
 
-	for k, v := range tmp {
-		if v != "" {
-			dsn = fmt.Sprintf("%s %s=%s", dsn, k, v)
+	for key, value := range optional {
+		if value != "" {
+			values.Set(key, value)
 		}
 	}
 
-	return dsn
+	return "postgresql://?" + strings.ReplaceAll(values.Encode(), "+", "%20")
+}
+
+// pgxCacheMode preserves the plugin's public CacheMode values while mapping
+// them to the query execution modes used by pgx/v5.
+func pgxCacheMode(mode string) string {
+	switch mode {
+	case "prepare":
+		return "cache_statement"
+	case "describe":
+		return "cache_describe"
+	default:
+		return mode
+	}
 }
 
 func renameTLS(in string) string {
