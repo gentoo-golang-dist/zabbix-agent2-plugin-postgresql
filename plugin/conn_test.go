@@ -129,15 +129,15 @@ func Test_createDSN(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			dsn := createDSN(
-				tt.args.host,
-				tt.args.port,
-				tt.args.dbname,
-				tt.args.user,
-				tt.args.password,
-				tt.args.mode,
-				&tt.args.details,
-			)
+			dsn := createDSN(&dsnOptions{
+				host:       tt.args.host,
+				port:       tt.args.port,
+				dbname:     tt.args.dbname,
+				user:       tt.args.user,
+				password:   tt.args.password,
+				cacheMode:  tt.args.mode,
+				tlsDetails: &tt.args.details,
+			})
 
 			parsed, err := url.Parse(dsn)
 			if err != nil {
@@ -183,14 +183,14 @@ func Test_pgxCacheMode(t *testing.T) {
 func Test_createDSNEncodesURLValues(t *testing.T) {
 	t.Parallel()
 
-	dsn := createDSN(
-		"database host",
-		"5432",
-		"database name",
-		"user name",
-		`pass word'\tail`,
-		cacheModeCacheStatement,
-		&tlsconfig.Details{
+	dsn := createDSN(&dsnOptions{
+		host:      "database host",
+		port:      "5432",
+		dbname:    "database name",
+		user:      "user name",
+		password:  `pass word'\tail`,
+		cacheMode: cacheModeCacheStatement,
+		tlsDetails: &tlsconfig.Details{
 			SessionName:        "",
 			TLSConnect:         "",
 			TLSCaFile:          "",
@@ -199,7 +199,7 @@ func Test_createDSNEncodesURLValues(t *testing.T) {
 			RawURI:             "",
 			AllowedConnections: nil,
 		},
-	)
+	})
 
 	config, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
