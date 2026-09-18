@@ -117,18 +117,31 @@ func replicationHandler(ctx context.Context, conn PostgresClient,
 		query = `SELECT COUNT(DISTINCT client_addr) + COALESCE(SUM(CASE WHEN client_addr IS NULL THEN 1 ELSE 0 END), 0) FROM pg_stat_replication;`
 
 	case keyReplicationProcessInfo:
+		// Keep replication_id equal to application_name while the name is unique. This makes item keys produced by
+		// templates using {#REPLICATION_ID} match the keys previously produced using {#APPLICATION_NAME}, preserving
+		// the existing items and their history. Only duplicate names need the client address to become unique.
+		//
+		// Return each row under both application_name and replication_id so templates released before
+		// {#REPLICATION_ID} continue to work. UNION emits only one key when both identifiers are equal.
 		query = `SELECT json_object_agg(K.key, row_to_json(T))
 				FROM (
 					SELECT
 						application_name,
-						CONCAT('__zbx_replication_id__:client:', application_name, '@',
-							COALESCE(host(client_addr), 'local')) AS replication_id,
+						CASE
+							WHEN COUNT(*) OVER (PARTITION BY application_name) = 1 THEN application_name
+							ELSE CONCAT('__zbx_replication_id__:client:', application_name, '@',
+								COALESCE(host(client_addr), 'local'))
+						END AS replication_id,
 						EXTRACT(epoch FROM COALESCE(flush_lag, '0'::interval)) AS flush_lag,
 						EXTRACT(epoch FROM COALESCE(replay_lag, '0'::interval)) AS replay_lag,
 						EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) AS write_lag
 					FROM pg_stat_replication
 				) T
-				CROSS JOIN LATERAL (VALUES (application_name), (replication_id)) K(key)`
+				CROSS JOIN LATERAL (
+					SELECT application_name AS key
+					UNION
+					SELECT replication_id
+				) K`
 		row, err := conn.QueryRow(ctx, query)
 
 		if err != nil {

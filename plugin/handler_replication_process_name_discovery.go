@@ -28,20 +28,33 @@ func processNameDiscoveryHandler(ctx context.Context, conn PostgresClient,
 	_ string, _ map[string]string, _ ...string) (any, error) {
 	var result string
 
+	// This must use the same replication ID rule as keyReplicationProcessInfo. For a unique application name,
+	// keeping replication_id equal to application_name lets an updated template retain the existing item key and
+	// history. A composite ID is used only when duplicate application names would otherwise identify the same item.
 	query := `SELECT json_build_object(
 		'data',
 		COALESCE(
 			json_agg(json_build_object(
 				'{#APPLICATION_NAME}', application_name,
-				'{#REPLICATION_ID}', CONCAT('__zbx_replication_id__:client:', application_name, '@',
-					COALESCE(host(client_addr), 'local')),
-				'{#CLIENT_ADDR}', COALESCE(host(client_addr), ''),
+				'{#REPLICATION_ID}', replication_id,
+				'{#CLIENT_ADDR}', client_addr,
 				'{#PID}', pid
 			)),
 			'[]'
 		)
 	)
-	FROM pg_stat_replication`
+	FROM (
+		SELECT
+			application_name,
+			CASE
+				WHEN COUNT(*) OVER (PARTITION BY application_name) = 1 THEN application_name
+				ELSE CONCAT('__zbx_replication_id__:client:', application_name, '@',
+					COALESCE(host(client_addr), 'local'))
+			END AS replication_id,
+			COALESCE(host(client_addr), '') AS client_addr,
+			pid
+		FROM pg_stat_replication
+	) T`
 
 	row, err := conn.QueryRow(ctx, query)
 	if err != nil {
