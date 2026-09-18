@@ -117,15 +117,18 @@ func replicationHandler(ctx context.Context, conn PostgresClient,
 		query = `SELECT COUNT(DISTINCT client_addr) + COALESCE(SUM(CASE WHEN client_addr IS NULL THEN 1 ELSE 0 END), 0) FROM pg_stat_replication;`
 
 	case keyReplicationProcessInfo:
-		query = `SELECT json_object_agg(application_name, row_to_json(T))
-				   FROM (
-						SELECT
-						    application_name,
-							EXTRACT(epoch FROM COALESCE(flush_lag,'0'::interval)) AS flush_lag, 
-							EXTRACT(epoch FROM COALESCE(replay_lag,'0'::interval)) AS replay_lag,
-							EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) AS write_lag
-						FROM pg_stat_replication
-					) T; `
+		query = `SELECT json_object_agg(K.key, row_to_json(T))
+				FROM (
+					SELECT
+						application_name,
+						CONCAT('__zbx_replication_id__:client:', application_name, '@',
+							COALESCE(host(client_addr), 'local')) AS replication_id,
+						EXTRACT(epoch FROM COALESCE(flush_lag, '0'::interval)) AS flush_lag,
+						EXTRACT(epoch FROM COALESCE(replay_lag, '0'::interval)) AS replay_lag,
+						EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) AS write_lag
+					FROM pg_stat_replication
+				) T
+				CROSS JOIN LATERAL (VALUES (application_name), (replication_id)) K(key)`
 		row, err := conn.QueryRow(ctx, query)
 
 		if err != nil {
