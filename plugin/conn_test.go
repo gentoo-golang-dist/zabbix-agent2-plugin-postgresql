@@ -83,7 +83,7 @@ func Test_createDSN(t *testing.T) {
 				port:   "123",
 				dbname: "postgres",
 				user:   "foo",
-				mode:   "prepare",
+				mode:   cacheModeCacheStatement,
 				details: tlsconfig.Details{
 					TLSConnect:  "verify-full",
 					TLSCaFile:   "path/to/ca",
@@ -164,10 +164,12 @@ func Test_pgxCacheMode(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]string{
-		"":         "",
-		"prepare":  "cache_statement",
-		"describe": "cache_describe",
-		"invalid":  "invalid",
+		"":                      "",
+		cacheModeCacheStatement: cacheModeCacheStatement,
+		cacheModeCacheDescribe:  cacheModeCacheDescribe,
+		cacheModePrepareLegacy:  cacheModeCacheStatement,
+		cacheModeDescribeLegacy: cacheModeCacheDescribe,
+		invalidCacheMode:        invalidCacheMode,
 	}
 
 	for input, want := range tests {
@@ -187,7 +189,7 @@ func Test_createDSNEncodesURLValues(t *testing.T) {
 		"database name",
 		"user name",
 		`pass word'\tail`,
-		"prepare",
+		cacheModeCacheStatement,
 		&tlsconfig.Details{
 			SessionName:        "",
 			TLSConnect:         "",

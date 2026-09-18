@@ -307,14 +307,13 @@ func createDSN(host, port, dbname, user, pass, mode string, details *tlsconfig.D
 	return "postgresql://?" + strings.ReplaceAll(values.Encode(), "+", "%20")
 }
 
-// pgxCacheMode preserves the plugin's public CacheMode values while mapping
-// them to the query execution modes used by pgx/v5.
+// pgxCacheMode maps the legacy CacheMode values to their pgx/v5 equivalents.
 func pgxCacheMode(mode string) string {
 	switch mode {
-	case "prepare":
-		return "cache_statement"
-	case "describe":
-		return "cache_describe"
+	case cacheModePrepareLegacy:
+		return cacheModeCacheStatement
+	case cacheModeDescribeLegacy:
+		return cacheModeCacheDescribe
 	default:
 		return mode
 	}

@@ -23,6 +23,11 @@ import (
 	"golang.zabbix.com/sdk/metric"
 )
 
+const (
+	cacheModeTestSession = "Test"
+	invalidCacheMode     = "invalid"
+)
+
 func Test_getParameters(t *testing.T) {
 	type args struct {
 		additional *additionalParam
@@ -101,4 +106,58 @@ func Test_getParameters(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCacheModeValues(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]string{
+		"":                      cacheModeCacheStatement,
+		cacheModeCacheStatement: cacheModeCacheStatement,
+		cacheModeCacheDescribe:  cacheModeCacheDescribe,
+		cacheModePrepareLegacy:  cacheModePrepareLegacy,
+		cacheModeDescribeLegacy: cacheModeDescribeLegacy,
+	}
+
+	for input, want := range tests {
+		params, err := evalCacheMode(input)
+		if err != nil {
+			t.Fatalf("EvalParams() with CacheMode %q returned an error: %v", input, err)
+		}
+
+		got := params[cacheModeParam]
+		if got != want {
+			t.Errorf("EvalParams() CacheMode = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestCacheModeRejectsUnknownValue(t *testing.T) {
+	t.Parallel()
+
+	_, err := evalCacheMode(invalidCacheMode)
+	if err == nil {
+		t.Fatal("EvalParams() accepted an invalid CacheMode")
+	}
+}
+
+func evalCacheMode(mode string) (map[string]string, error) {
+	session := Session{
+		URI:         "",
+		User:        "",
+		Password:    "",
+		Database:    "",
+		TLSConnect:  "",
+		TLSCAFile:   "",
+		TLSCertFile: "",
+		TLSKeyFile:  "",
+		CacheMode:   mode,
+	}
+
+	params, _, _, err := metrics[keyPing].EvalParams(
+		[]string{cacheModeTestSession},
+		map[string]Session{cacheModeTestSession: session},
+	)
+
+	return params, err
 }
