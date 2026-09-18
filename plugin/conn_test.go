@@ -148,7 +148,8 @@ func Test_createDSN(t *testing.T) {
 				t.Errorf("createDSN() scheme = %q, want postgresql", parsed.Scheme)
 			}
 
-			if got := queryValues(parsed.Query()); !sameValues(got, tt.want) {
+			got := queryValues(parsed.Query())
+			if !sameValues(got, tt.want) {
 				t.Errorf(
 					"createDSN() values = %v, want %v, test checks for values and not value order",
 					got,
@@ -170,7 +171,8 @@ func Test_pgxCacheMode(t *testing.T) {
 	}
 
 	for input, want := range tests {
-		if got := pgxCacheMode(input); got != want {
+		got := pgxCacheMode(input)
+		if got != want {
 			t.Errorf("pgxCacheMode(%q) = %q, want %q", input, got, want)
 		}
 	}
