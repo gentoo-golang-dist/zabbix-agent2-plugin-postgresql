@@ -310,7 +310,7 @@ func createDSN(options *dsnOptions) string {
 		dsnSSLRootCert:   options.tlsDetails.TLSCaFile,
 		dsnSSLCert:       options.tlsDetails.TLSCertFile,
 		dsnSSLKey:        options.tlsDetails.TLSKeyFile,
-		dsnQueryExecMode: pgxCacheMode(options.cacheMode),
+		dsnQueryExecMode: options.cacheMode,
 	}
 
 	for key, value := range optional {
@@ -472,5 +472,5 @@ func createConnID(params map[string]string) (connID, error) {
 		return connID{}, err
 	}
 
-	return connID{uri: *u, cacheMode: params[cacheModeParam]}, nil
+	return connID{uri: *u, cacheMode: pgxCacheMode(params[cacheModeParam])}, nil
 }
