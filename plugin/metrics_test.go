@@ -111,33 +111,84 @@ func Test_getParameters(t *testing.T) {
 func TestCacheModeValues(t *testing.T) {
 	t.Parallel()
 
-	tests := map[string]string{
-		"":                      cacheModeCacheStatement,
-		cacheModeCacheStatement: cacheModeCacheStatement,
-		cacheModeCacheDescribe:  cacheModeCacheDescribe,
-		cacheModePrepareLegacy:  cacheModePrepareLegacy,
-		cacheModeDescribeLegacy: cacheModeDescribeLegacy,
+	type args struct {
+		mode string
 	}
 
-	for input, want := range tests {
-		params, err := evalCacheMode(input)
-		if err != nil {
-			t.Fatalf("EvalParams() with CacheMode %q returned an error: %v", input, err)
-		}
-
-		got := params[cacheModeParam]
-		if got != want {
-			t.Errorf("EvalParams() CacheMode = %q, want %q", got, want)
-		}
+	tests := []struct {
+		name    string
+		args    args
+		want    string
+		wantErr bool
+	}{
+		{
+			"+valid",
+			args{
+				"",
+			},
+			cacheModeCacheStatement,
+			false,
+		},
+		{
+			"+cacheStatement",
+			args{
+				cacheModeCacheStatement,
+			},
+			cacheModeCacheStatement,
+			false,
+		},
+		{
+			"+cacheDescribe",
+			args{
+				cacheModeCacheDescribe,
+			},
+			cacheModeCacheDescribe,
+			false,
+		},
+		{
+			"+prepareLegacy",
+			args{
+				cacheModePrepareLegacy,
+			},
+			cacheModePrepareLegacy,
+			false,
+		},
+		{
+			"+describeLegacy",
+			args{
+				cacheModeDescribeLegacy,
+			},
+			cacheModeDescribeLegacy,
+			false,
+		},
+		{
+			"-invalid",
+			args{
+				invalidCacheMode,
+			},
+			"",
+			true,
+		},
 	}
-}
 
-func TestCacheModeRejectsUnknownValue(t *testing.T) {
-	t.Parallel()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	_, err := evalCacheMode(invalidCacheMode)
-	if err == nil {
-		t.Fatal("EvalParams() accepted an invalid CacheMode")
+			params, err := evalCacheMode(tt.args.mode)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Metric.EvalParams() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr {
+				return
+			}
+
+			got := params[cacheModeParam]
+			if got != tt.want {
+				t.Fatalf("Metric.EvalParams() CacheMode = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

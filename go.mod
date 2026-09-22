@@ -4,6 +4,7 @@ go 1.25.12
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.0
+	github.com/google/go-cmp v0.6.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/omeid/go-yarn v0.0.1
 	golang.zabbix.com/sdk v1.2.2-0.20260901050201-27205d754379

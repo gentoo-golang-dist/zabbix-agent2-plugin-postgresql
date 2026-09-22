@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.zabbix.com/sdk/tlsconfig"
 )
@@ -163,67 +164,233 @@ func Test_createDSN(t *testing.T) {
 func Test_pgxCacheMode(t *testing.T) {
 	t.Parallel()
 
-	tests := map[string]string{
-		"":                      "",
-		cacheModeCacheStatement: cacheModeCacheStatement,
-		cacheModeCacheDescribe:  cacheModeCacheDescribe,
-		cacheModePrepareLegacy:  cacheModeCacheStatement,
-		cacheModeDescribeLegacy: cacheModeCacheDescribe,
-		invalidCacheMode:        invalidCacheMode,
+	type args struct {
+		mode string
 	}
 
-	for input, want := range tests {
-		got := pgxCacheMode(input)
-		if got != want {
-			t.Errorf("pgxCacheMode(%q) = %q, want %q", input, got, want)
-		}
+	tests := []struct {
+		name string
+		args args
+		want string
+	}{
+		{
+			"+valid",
+			args{
+				cacheModeCacheStatement,
+			},
+			cacheModeCacheStatement,
+		},
+		{
+			"+empty",
+			args{
+				"",
+			},
+			"",
+		},
+		{
+			"+cacheDescribe",
+			args{
+				cacheModeCacheDescribe,
+			},
+			cacheModeCacheDescribe,
+		},
+		{
+			"+prepareLegacy",
+			args{
+				cacheModePrepareLegacy,
+			},
+			cacheModeCacheStatement,
+		},
+		{
+			"+describeLegacy",
+			args{
+				cacheModeDescribeLegacy,
+			},
+			cacheModeCacheDescribe,
+		},
+		{
+			"-invalid",
+			args{
+				invalidCacheMode,
+			},
+			invalidCacheMode,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := pgxCacheMode(tt.args.mode)
+			if got != tt.want {
+				t.Fatalf("pgxCacheMode() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_createConnID(t *testing.T) {
+	t.Parallel()
+
+	type args struct {
+		cacheMode       string
+		legacyCacheMode string
+	}
+
+	tests := []struct {
+		name string
+		args args
+	}{
+		{
+			"+valid",
+			args{
+				cacheModeCacheStatement,
+				cacheModePrepareLegacy,
+			},
+		},
+		{
+			"+describeLegacy",
+			args{
+				cacheModeCacheDescribe,
+				cacheModeDescribeLegacy,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			params := map[string]string{
+				uriParam:       "tcp://localhost:5432",
+				userParam:      "postgres",
+				passwordParam:  "",
+				databaseParam:  "postgres",
+				cacheModeParam: tt.args.cacheMode,
+			}
+
+			currentID, err := createConnID(params)
+			if err != nil {
+				t.Fatalf("createConnID() error = %v", err)
+			}
+
+			params[cacheModeParam] = tt.args.legacyCacheMode
+
+			legacyID, err := createConnID(params)
+			if err != nil {
+				t.Fatalf("createConnID() error = %v", err)
+			}
+
+			if currentID != legacyID {
+				t.Fatalf(
+					"createConnID() returned different identifiers for equivalent cache modes %q and %q",
+					tt.args.cacheMode,
+					tt.args.legacyCacheMode,
+				)
+			}
+		})
 	}
 }
 
 func Test_createDSNEncodesURLValues(t *testing.T) {
 	t.Parallel()
 
-	dsn := createDSN(&dsnOptions{
-		host:      "database host",
-		port:      "5432",
-		dbname:    "database name",
-		user:      "user name",
-		password:  `pass word'\tail`,
-		cacheMode: cacheModeCacheStatement,
-		tlsDetails: &tlsconfig.Details{
-			SessionName:        "",
-			TLSConnect:         "",
-			TLSCaFile:          "",
-			TLSCertFile:        "",
-			TLSKeyFile:         "",
-			RawURI:             "",
-			AllowedConnections: nil,
+	type want struct {
+		host                 string
+		database             string
+		user                 string
+		password             string
+		defaultQueryExecMode string
+	}
+
+	tests := []struct {
+		name    string
+		options *dsnOptions
+		want    want
+	}{
+		{
+			"+valid",
+			&dsnOptions{
+				host:       "database host",
+				port:       "5432",
+				dbname:     "database name",
+				user:       "user name",
+				password:   `pass word'\tail`,
+				cacheMode:  cacheModeCacheStatement,
+				tlsDetails: &tlsconfig.Details{},
+			},
+			want{
+				host:                 "database host",
+				database:             "database name",
+				user:                 "user name",
+				password:             `pass word'\tail`,
+				defaultQueryExecMode: "cache statement",
+			},
 		},
-	})
-
-	config, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatalf("createDSN() produced an invalid connection string: %v", err)
+		{
+			"+literalPlusInPassword",
+			&dsnOptions{
+				host:       "database host",
+				port:       "5432",
+				dbname:     "database name",
+				user:       "user name",
+				password:   "pass+word",
+				cacheMode:  cacheModeCacheStatement,
+				tlsDetails: &tlsconfig.Details{},
+			},
+			want{
+				host:                 "database host",
+				database:             "database name",
+				user:                 "user name",
+				password:             "pass+word",
+				defaultQueryExecMode: "cache statement",
+			},
+		},
+		{
+			"+ipv6Host",
+			&dsnOptions{
+				host:       "::1",
+				port:       "5432",
+				dbname:     "database name",
+				user:       "user name",
+				password:   `pass word'\tail`,
+				cacheMode:  cacheModeCacheStatement,
+				tlsDetails: &tlsconfig.Details{},
+			},
+			want{
+				host:                 "::1",
+				database:             "database name",
+				user:                 "user name",
+				password:             `pass word'\tail`,
+				defaultQueryExecMode: "cache statement",
+			},
+		},
 	}
 
-	if config.ConnConfig.Host != "database host" {
-		t.Errorf("Host = %q, want %q", config.ConnConfig.Host, "database host")
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if config.ConnConfig.Database != "database name" {
-		t.Errorf("Database = %q, want %q", config.ConnConfig.Database, "database name")
-	}
+			dsn := createDSN(tt.options)
 
-	if config.ConnConfig.User != "user name" {
-		t.Errorf("User = %q, want %q", config.ConnConfig.User, "user name")
-	}
+			config, err := pgxpool.ParseConfig(dsn)
+			if err != nil {
+				t.Fatalf("createDSN() produced an invalid connection string: %v", err)
+			}
 
-	if config.ConnConfig.Password != `pass word'\tail` {
-		t.Errorf("Password = %q, want %q", config.ConnConfig.Password, `pass word'\tail`)
-	}
+			got := want{
+				host:                 config.ConnConfig.Host,
+				database:             config.ConnConfig.Database,
+				user:                 config.ConnConfig.User,
+				password:             config.ConnConfig.Password,
+				defaultQueryExecMode: config.ConnConfig.DefaultQueryExecMode.String(),
+			}
 
-	if config.ConnConfig.DefaultQueryExecMode.String() != "cache statement" {
-		t.Errorf("DefaultQueryExecMode = %q, want cache statement", config.ConnConfig.DefaultQueryExecMode)
+			diff := cmp.Diff(tt.want, got, cmp.AllowUnexported(want{}))
+			if diff != "" {
+				t.Fatalf("createDSN() parsed configuration mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 
