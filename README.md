@@ -593,27 +593,68 @@ END as lag
 **pgsql.replication.process[uri,username,password]** — flush lag, write lag and replay lag per each sender process.
 *Returns:* Result of the
 ```sql
-SELECT json_object_agg(application_name, row_to_json(T))
+SELECT json_object_agg(K.key, row_to_json(T))
 FROM (
 	SELECT
-		CONCAT(application_name, ' ', pid) AS application_name,
-		EXTRACT(epoch FROM COALESCE(flush_lag,'0'::interval)) as flush_lag, 
-		EXTRACT(epoch FROM COALESCE(replay_lag,'0'::interval)) as replay_lag,
-		EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) as write_lag
-		FROM pg_stat_replication
-	) T; 
+		application_name,
+		CASE
+			WHEN COUNT(*) OVER (PARTITION BY application_name) = 1 THEN application_name
+			ELSE CONCAT('__zbx_replication_id__:client:', application_name, '@',
+				COALESCE(host(client_addr), 'local'))
+		END AS replication_id,
+		EXTRACT(epoch FROM COALESCE(flush_lag, '0'::interval)) AS flush_lag,
+		EXTRACT(epoch FROM COALESCE(replay_lag, '0'::interval)) AS replay_lag,
+		EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) AS write_lag
+	FROM pg_stat_replication
+) T
+CROSS JOIN LATERAL (
+	SELECT application_name AS key
+	UNION
+	SELECT replication_id
+) K
 ```
 
-**pgsql.replication.process.discovery[uri,username,password]** - replication procces name discovery. 
+Metrics are available under both `replication_id` and `application_name` for compatibility with older templates.
+When these identifiers are equal, only one JSON key is emitted.
+
+**pgsql.replication.process.discovery[uri,username,password]** — replication process discovery.
 *Returns:* Result of the
 ```sql
-SELECT 
-json_build_object('data',
-json_agg(json_build_object('{#APPLICATION_NAME}',
-CONCAT(application_name, ' ', pid))))		
-FROM 
-pg_stat_replication
+SELECT json_build_object(
+	'data',
+	COALESCE(
+		json_agg(json_build_object(
+			'{#APPLICATION_NAME}', application_name,
+			'{#REPLICATION_ID}', replication_id,
+			'{#CLIENT_ADDR}', client_addr,
+			'{#PID}', pid
+		)),
+		'[]'
+	)
+)
+FROM (
+	SELECT
+		application_name,
+		CASE
+			WHEN COUNT(*) OVER (PARTITION BY application_name) = 1 THEN application_name
+			ELSE CONCAT('__zbx_replication_id__:client:', application_name, '@',
+				COALESCE(host(client_addr), 'local'))
+		END AS replication_id,
+		COALESCE(host(client_addr), '') AS client_addr,
+		pid
+	FROM pg_stat_replication
+) T
 ```
+
+Use `{#REPLICATION_ID}` to look up a sender's metrics. For a unique application name, this identifier equals
+`{#APPLICATION_NAME}`, preserving existing item keys and history. Duplicate application names receive an identifier
+such as `__zbx_replication_id__:client:walreceiver@192.0.2.10`.
+
+For Unix-socket replication connections, `{#CLIENT_ADDR}` is empty and the composite identifier uses `local`.
+Duplicate application names with the same client address, including multiple Unix-socket connections, still produce
+identical replication identifiers. Configure a unique `application_name` for each standby in these cases.
+`{#PID}` identifies the current WAL sender process and can change after a reconnect; it is not part of the replication
+identifier. Legacy lookups by a duplicate application name remain ambiguous.
 
 **pgsql.uptime[\<commonParams\>]** — PostgreSQL uptime, in milliseconds.  
 *Returns:* Result of the
