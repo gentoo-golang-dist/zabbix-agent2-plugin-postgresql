@@ -645,8 +645,28 @@ Use `{#REPLICATION_ID}` to look up a sender's metrics. For a unique application 
 such as `__zbx_replication_id__:client:walreceiver@192.0.2.10`.
 
 For Unix-socket replication connections, `{#CLIENT_ADDR}` is empty and the composite identifier uses `local`.
-Duplicate application names with the same client address, including multiple Unix-socket connections, still produce
-identical replication identifiers. Configure a unique `application_name` for each standby in these cases.
+
+### Known limitation: duplicate standby identities
+
+Replication identifiers are calculated from the sender connections visible in the monitored primary's
+`pg_stat_replication`. If two or more standbys connected to that primary share both `application_name` and
+`client_addr`, they receive the same `{#REPLICATION_ID}`. The address is the standby's client address as seen
+by the primary, not the primary's own address.
+
+This can occur when multiple standby instances run on one host, when their connections share a NAT address,
+or when they connect through Unix sockets. All Unix-socket connections have a NULL `client_addr`, represented
+as `local` in the identifier, so duplicate application names also collide in that case.
+
+The discovery output cannot identify these standbys separately, and their individual lag metrics cannot be
+reliably distinguished. This is a known limitation; the plugin does not automatically resolve the collision.
+To avoid it, assign each standby a distinct, stable `application_name` in its existing `primary_conninfo`
+and reload its PostgreSQL configuration.
+
+Two independent clusters do not collide merely because their primaries share an IP address or their standbys
+use the same application names. Each monitored primary has its own replication statistics and query results;
+for example, primaries at the same IP address on different ports are queried separately. The limitation above
+concerns indistinguishable sender connections within one primary's query result.
+
 `{#PID}` identifies the current WAL sender process and can change after a reconnect; it is not part of the replication
 identifier. Legacy lookups by a duplicate application name remain ambiguous.
 
