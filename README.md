@@ -652,7 +652,10 @@ such as `__zbx_replication_id__:client:walreceiver@192.0.2.10`.
 
 For Unix-socket replication connections, `{#CLIENT_ADDR}` is empty and the composite identifier uses `local`.
 
-### Known limitation: duplicate standby identities
+`{#PID}` identifies the current WAL sender process and can change after a reconnect; it is not part of the replication
+identifier. Legacy lookups by a duplicate application name remain ambiguous.
+
+**Known limitation: duplicate standby identities**
 
 Replication identifiers are calculated from the sender connections visible in the monitored primary's
 `pg_stat_replication`. If two or more standbys connected to that primary share both `application_name` and
@@ -672,9 +675,6 @@ Two independent clusters do not collide merely because their primaries share an 
 use the same application names. Each monitored primary has its own replication statistics and query results;
 for example, primaries at the same IP address on different ports are queried separately. The limitation above
 concerns indistinguishable sender connections within one primary's query result.
-
-`{#PID}` identifies the current WAL sender process and can change after a reconnect; it is not part of the replication
-identifier. Legacy lookups by a duplicate application name remain ambiguous.
 
 **pgsql.uptime[\<commonParams\>]** — PostgreSQL uptime, in milliseconds.  
 *Returns:* Result of the
