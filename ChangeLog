@@ -31,6 +31,11 @@ Bug fixes:
 ...G...... [ZBX-26956] fixed problem with connection creation at postresql (opucka)
 
 --------------------------------------------------------------------------------
+Changes for 7.4.16
+
+7.4.16rc1 was released as 7.4.16 without any changes
+
+--------------------------------------------------------------------------------
 Changes for 7.4.16rc1
 
 7.4.15 was released as 7.4.16rc1 without any changes
