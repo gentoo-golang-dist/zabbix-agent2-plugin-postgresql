@@ -26,6 +26,8 @@ import (
 )
 
 func Test_replicationProcessHandlers(t *testing.T) {
+	t.Parallel()
+
 	type handler func(ctx context.Context, conn PostgresClient, key string, params map[string]string,
 		extraParams ...string) (any, error)
 
@@ -80,6 +82,8 @@ func Test_replicationProcessHandlers(t *testing.T) {
 	for _, h := range handlers {
 		for _, tt := range tests {
 			t.Run(h.name+tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				db, mock, err := sqlmock.New()
 				if err != nil {
 					t.Fatalf("failed to create sql mock: %s", err.Error())
@@ -110,7 +114,8 @@ func Test_replicationProcessHandlers(t *testing.T) {
 					t.Fatalf("handler() = %v, want %v", got, tt.want)
 				}
 
-				if err := mock.ExpectationsWereMet(); err != nil {
+				err = mock.ExpectationsWereMet()
+				if err != nil {
 					t.Fatalf("sql mock expectations were not met: %s", err.Error())
 				}
 			})
