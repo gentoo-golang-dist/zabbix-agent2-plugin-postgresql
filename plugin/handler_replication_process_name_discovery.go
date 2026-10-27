@@ -16,6 +16,7 @@ package plugin
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"github.com/jackc/pgx/v4"
@@ -26,20 +27,27 @@ import (
 // and returns JSON if all is OK or nil otherwise.
 func processNameDiscoveryHandler(ctx context.Context, conn PostgresClient,
 	_ string, _ map[string]string, _ ...string) (any, error) {
-	var result string
+	var (
+		insufficientPrivileges sql.NullBool
+		result                 string
+	)
 
 	row, err := conn.QueryRow(ctx, replicationProcessDiscoveryQuery)
 	if err != nil {
 		return nil, zbxerr.ErrorCannotFetchData.Wrap(err)
 	}
 
-	err = row.Scan(&result)
+	err = row.Scan(&insufficientPrivileges, &result)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, zbxerr.ErrorEmptyResult.Wrap(err)
 		}
 
 		return nil, zbxerr.ErrorCannotFetchData.Wrap(err)
+	}
+
+	if insufficientPrivileges.Bool {
+		return nil, errReplicationInsufficientPrivileges
 	}
 
 	return result, nil

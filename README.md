@@ -591,18 +591,22 @@ WITH S AS (
 	SELECT
 		application_name,
 		CONCAT(application_name, '@', COALESCE(host(client_addr), 'local')) AS replication_id,
+		client_port,
+		state,
 		EXTRACT(epoch FROM COALESCE(flush_lag, '0'::interval)) AS flush_lag,
 		EXTRACT(epoch FROM COALESCE(replay_lag, '0'::interval)) AS replay_lag,
 		EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) AS write_lag
 	FROM pg_stat_replication
 )
-SELECT json_object_agg(K.key, json_build_object(
-	'application_name', S.application_name,
-	'replication_id', S.replication_id,
-	'flush_lag', S.flush_lag,
-	'replay_lag', S.replay_lag,
-	'write_lag', S.write_lag
-))
+SELECT
+	bool_or(S.client_port IS NULL OR S.state IS NULL),
+	json_object_agg(K.key, json_build_object(
+		'application_name', S.application_name,
+		'replication_id', S.replication_id,
+		'flush_lag', S.flush_lag,
+		'replay_lag', S.replay_lag,
+		'write_lag', S.write_lag
+	))
 FROM S
 CROSS JOIN LATERAL (
 	SELECT S.replication_id AS key
@@ -618,23 +622,27 @@ An `application_name` key is omitted if it equals another sender's `replication_
 **pgsql.replication.process.discovery[uri,username,password]** — replication process discovery.
 *Returns:* Result of the
 ```sql
-SELECT json_build_object(
-	'data',
-	COALESCE(
-		json_agg(json_build_object(
-			'{#APPLICATION_NAME}', application_name,
-			'{#REPLICATION_ID}', replication_id,
-			'{#CLIENT_ADDR}', client_addr,
-			'{#PID}', pid
-		)),
-		'[]'
+SELECT
+	bool_or(client_port IS NULL OR state IS NULL),
+	json_build_object(
+		'data',
+		COALESCE(
+			json_agg(json_build_object(
+				'{#APPLICATION_NAME}', application_name,
+				'{#REPLICATION_ID}', replication_id,
+				'{#CLIENT_ADDR}', client_addr,
+				'{#PID}', pid
+			)),
+			'[]'
+		)
 	)
-)
 FROM (
 	SELECT
 		application_name,
 		CONCAT(application_name, '@', COALESCE(host(client_addr), 'local')) AS replication_id,
 		COALESCE(host(client_addr), '') AS client_addr,
+		client_port,
+		state,
 		pid
 	FROM pg_stat_replication
 ) T
@@ -651,6 +659,10 @@ with `{#APPLICATION_NAME}`.
 
 `{#PID}` identifies the current WAL sender process and can change after a reconnect; it is not part of the replication
 identifier. Legacy lookups by a duplicate application name remain ambiguous.
+
+Both keys require the monitoring user to have the `pg_monitor` or `pg_read_all_stats` role. Otherwise, PostgreSQL hides
+the WAL sender state and lag, even for senders that belong to the monitoring user, and the client address of other
+roles' senders. In that case, the keys return an error instead of non-unique identifiers or zero lag values.
 
 **Known limitation: duplicate standby identities**
 

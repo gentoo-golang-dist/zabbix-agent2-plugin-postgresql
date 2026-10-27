@@ -21,7 +21,12 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v4"
+	"golang.zabbix.com/sdk/errs"
 	"golang.zabbix.com/sdk/zbxerr"
+)
+
+var errReplicationInsufficientPrivileges = errs.New(
+	"insufficient privileges to read pg_stat_replication sender details, grant pg_monitor or pg_read_all_stats",
 )
 
 // replicationHandler gets info about recovery state if all is OK or nil otherwise.
@@ -33,6 +38,7 @@ func replicationHandler(ctx context.Context, conn PostgresClient,
 		query             string
 		stringResult      sql.NullString
 		inRecovery        bool
+		insufficientPrivs sql.NullBool
 	)
 
 	switch key {
@@ -124,13 +130,17 @@ func replicationHandler(ctx context.Context, conn PostgresClient,
 			return nil, zbxerr.ErrorCannotFetchData.Wrap(err)
 		}
 
-		err = row.Scan(&stringResult)
+		err = row.Scan(&insufficientPrivs, &stringResult)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, zbxerr.ErrorEmptyResult.Wrap(err)
 			}
 
 			return nil, zbxerr.ErrorCannotFetchData.Wrap(err)
+		}
+
+		if insufficientPrivs.Bool {
+			return nil, errReplicationInsufficientPrivileges
 		}
 
 		return stringResult.String, nil
