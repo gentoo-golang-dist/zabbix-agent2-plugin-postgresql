@@ -1,8 +1,9 @@
 -- The discovery and metric queries must derive replication_id using the same rule.
 --
--- Keep replication_id equal to application_name when that name is unique. Therefore, a template changed from
--- {#APPLICATION_NAME} to {#REPLICATION_ID} produces the same item key and Zabbix retains the existing item ID and
--- history. Only duplicate application names receive a composite ID because their old item identity was ambiguous.
+-- replication_id depends only on the sender's own row, so it does not change when other standbys connect or
+-- disconnect. Templates that switch item prototype keys from {#APPLICATION_NAME} to {#REPLICATION_ID} keep existing
+-- items and history because Zabbix server matches discovered items by the previous prototype key, which is resolved
+-- with {#APPLICATION_NAME}.
 SELECT json_build_object(
 	'data',
 	COALESCE(
@@ -18,11 +19,8 @@ SELECT json_build_object(
 FROM (
 	SELECT
 		application_name,
-		CASE
-			WHEN COUNT(*) OVER (PARTITION BY application_name) = 1 THEN application_name
-			ELSE CONCAT('__zbx_replication_id__:client:', application_name, '@',
-				COALESCE(host(client_addr), 'local'))
-		END AS replication_id,
+		CONCAT('__zbx_replication_id__:client:', application_name, '@',
+			COALESCE(host(client_addr), 'local')) AS replication_id,
 		COALESCE(host(client_addr), '') AS client_addr,
 		pid
 	FROM pg_stat_replication
