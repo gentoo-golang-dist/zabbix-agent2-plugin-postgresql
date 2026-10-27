@@ -660,6 +660,23 @@ with `{#APPLICATION_NAME}`.
 `{#PID}` identifies the current WAL sender process and can change after a reconnect; it is not part of the replication
 identifier. Legacy lookups by a duplicate application name remain ambiguous.
 
+**Choosing between `{#APPLICATION_NAME}` and `{#REPLICATION_ID}`**
+
+`{#REPLICATION_ID}` contains the standby's address as seen by the primary. When that address changes, for example
+after a Kubernetes pod restart, a DHCP lease change, a move to another host, or a switch between TCP and a Unix socket,
+the identifier changes too, and Zabbix creates a new item instead of continuing the existing item's history.
+
+`{#APPLICATION_NAME}` does not depend on the address, but standbys that keep the default `walreceiver` name, or share
+any other name, cannot be told apart by it.
+
+- Use `{#APPLICATION_NAME}` when every standby has a distinct, stable `application_name`. High-availability setups
+  such as Patroni or Kubernetes operators usually configure one per instance.
+- Use `{#REPLICATION_ID}` when standbys share an `application_name` and connect from stable addresses.
+
+The metrics of `pgsql.replication.process` are available under both identifiers, so a template can let users choose
+one per host, for example with a user macro that replaces `{#REPLICATION_ID}` with `{#APPLICATION_NAME}` in
+discovery preprocessing. Changing the choice later changes the item keys of all replication items on that host.
+
 Both keys require the monitoring user to have the `pg_monitor` or `pg_read_all_stats` role. Otherwise, PostgreSQL hides
 the WAL sender state and lag, even for senders that belong to the monitoring user, and the client address of other
 roles' senders. In that case, the keys return an error instead of non-unique identifiers or zero lag values.
@@ -678,7 +695,8 @@ as `local` in the identifier, so duplicate application names also collide in tha
 The discovery output cannot identify these standbys separately, and their individual lag metrics cannot be
 reliably distinguished. This is a known limitation; the plugin does not automatically resolve the collision.
 To avoid it, assign each standby a distinct, stable `application_name` in its existing `primary_conninfo`
-and reload its PostgreSQL configuration.
+and reload its PostgreSQL configuration. Distinct names also allow identifying standbys by `{#APPLICATION_NAME}`,
+which does not change when a standby's address changes.
 
 Two independent clusters do not collide merely because their primaries share an IP address or their standbys
 use the same application names. Each monitored primary has its own replication statistics and query results;
