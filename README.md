@@ -546,14 +546,14 @@ Then JSON is proceeded by dependent items of:
 - pgsql.queries.query.time_sum["{#DBNAME}"] - sum query time.
 - pgsql.queries.tx.time_sum["{#DBNAME}"] - sum transaction query time.
 
-**pgsql.replication.count[uri,username,password]** — number of standby servers.  
+**pgsql.replication.count[\<commonParams\>]** — number of standby servers.  
 *Returns:* Result of the
 ```sql
 SELECT count(*) FROM pg_stat_replication
 ```
 > SQL query.
 
-**pgsql.replication_lag.b[uri,username,password]** — replication lag in bytes.  
+**pgsql.replication_lag.b[\<commonParams\>]** — replication lag in bytes.  
 *Returns:* Result of the
 ```sql
 SELECT pg_catalog.pg_wal_lsn_diff (received_lsn, pg_last_wal_replay_lsn())
@@ -561,7 +561,7 @@ FROM pg_stat_wal_receiver;
 ```
 > SQL query in bytes
 
-**pgsql.replication_lag.sec[uri,username,password]** — replication lag in seconds.  
+**pgsql.replication_lag.sec[\<commonParams\>]** — replication lag in seconds.  
 *Returns:* Result of the
 ```sql
 SELECT
@@ -573,18 +573,18 @@ END as lag
 ```
 > SQL query in seconds.
 
-**pgsql.replication.recovery_role[uri,username,password]** — recovery status.    
+**pgsql.replication.recovery_role[\<commonParams\>]** — recovery status.    
 *Returns:*
 - 1 — recovery is still in progress (standby mode)
 - 0 — master mode.
 
-**pgsql.replication.status[uri,username,password]** — status of replication.  
+**pgsql.replication.status[\<commonParams\>]** — status of replication.  
 *Returns:*
 - 0 — streaming is down
 - 1 — streaming is up
 - 2 — mastermode
 
-**pgsql.replication.process[uri,username,password]** — flush lag, write lag and replay lag per each sender process.
+**pgsql.replication.process[\<commonParams\>]** — flush lag, write lag and replay lag per each sender process.
 *Returns:* Result of the
 ```sql
 WITH S AS (
@@ -619,7 +619,7 @@ CROSS JOIN LATERAL (
 Metrics are available under both `replication_id` and `application_name` for compatibility with older templates.
 An `application_name` key is omitted if it equals another sender's `replication_id`.
 
-**pgsql.replication.process.discovery[uri,username,password]** — replication process discovery.
+**pgsql.replication.process.discovery[\<commonParams\>]** — replication process discovery.
 *Returns:* Result of the
 ```sql
 SELECT
