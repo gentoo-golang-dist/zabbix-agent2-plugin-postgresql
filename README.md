@@ -596,8 +596,7 @@ END as lag
 WITH S AS (
 	SELECT
 		application_name,
-		CONCAT('__zbx_replication_id__:client:', application_name, '@',
-			COALESCE(host(client_addr), 'local')) AS replication_id,
+		CONCAT(application_name, '@', COALESCE(host(client_addr), 'local')) AS replication_id,
 		EXTRACT(epoch FROM COALESCE(flush_lag, '0'::interval)) AS flush_lag,
 		EXTRACT(epoch FROM COALESCE(replay_lag, '0'::interval)) AS replay_lag,
 		EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) AS write_lag
@@ -615,10 +614,12 @@ CROSS JOIN LATERAL (
 	SELECT S.replication_id AS key
 	UNION
 	SELECT S.application_name
+	WHERE S.application_name NOT IN (SELECT other.replication_id FROM S AS other)
 ) K
 ```
 
 Metrics are available under both `replication_id` and `application_name` for compatibility with older templates.
+An `application_name` key is omitted if it equals another sender's `replication_id`.
 
 **pgsql.replication.process.discovery[uri,username,password]** — replication process discovery.
 *Returns:* Result of the
@@ -638,19 +639,17 @@ SELECT json_build_object(
 FROM (
 	SELECT
 		application_name,
-		CONCAT('__zbx_replication_id__:client:', application_name, '@',
-			COALESCE(host(client_addr), 'local')) AS replication_id,
+		CONCAT(application_name, '@', COALESCE(host(client_addr), 'local')) AS replication_id,
 		COALESCE(host(client_addr), '') AS client_addr,
 		pid
 	FROM pg_stat_replication
 ) T
 ```
 
-Use `{#REPLICATION_ID}` to look up a sender's metrics. The identifier has the form
-`__zbx_replication_id__:client:<application_name>@<client_addr>`, for example
-`__zbx_replication_id__:client:walreceiver@192.0.2.10`, and depends only on the sender itself, so it does
-not change when other standbys connect or disconnect. For Unix-socket replication connections, `{#CLIENT_ADDR}` is
-empty and the identifier uses `local`.
+Use `{#REPLICATION_ID}` to look up a sender's metrics. The identifier has the form `<application_name>@<client_addr>`,
+for example `walreceiver@192.0.2.10`, and depends only on the sender itself, so it does not change when other standbys
+connect or disconnect. For Unix-socket replication connections, `{#CLIENT_ADDR}` is empty and the identifier uses
+`local`, for example `walreceiver@local`.
 
 Templates that change item prototype keys from `{#APPLICATION_NAME}` to `{#REPLICATION_ID}` keep existing items and
 their history, because Zabbix server matches already discovered items by the previous prototype key, which is resolved

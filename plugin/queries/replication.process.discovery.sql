@@ -19,8 +19,7 @@ SELECT json_build_object(
 FROM (
 	SELECT
 		application_name,
-		CONCAT('__zbx_replication_id__:client:', application_name, '@',
-			COALESCE(host(client_addr), 'local')) AS replication_id,
+		CONCAT(application_name, '@', COALESCE(host(client_addr), 'local')) AS replication_id,
 		COALESCE(host(client_addr), '') AS client_addr,
 		pid
 	FROM pg_stat_replication
