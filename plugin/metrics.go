@@ -162,7 +162,8 @@ var metrics = metric.MetricSet{
 		"Returns replication lag with Master in seconds.", getParameters(nil), false,
 	),
 	keyReplicationProcessNameDiscovery: metric.New(
-		"Returns JSON with application name from pg_stat_replication.", getParameters(nil), false,
+		"Returns JSON with application name and replication identifier from pg_stat_replication.",
+		getParameters(nil), false,
 	),
 	keyReplicationProcessInfo: metric.New(
 		"Returns flush lag, write lag and replay lag per each sender process.", getParameters(nil), false,

@@ -552,14 +552,14 @@ Then JSON is proceeded by dependent items of:
 - pgsql.queries.query.time_sum["{#DBNAME}"] - sum query time.
 - pgsql.queries.tx.time_sum["{#DBNAME}"] - sum transaction query time.
 
-**pgsql.replication.count[uri,username,password]** — number of standby servers.  
+**pgsql.replication.count[\<commonParams\>]** — number of standby servers.  
 *Returns:* Result of the
 ```sql
 SELECT count(*) FROM pg_stat_replication
 ```
 > SQL query.
 
-**pgsql.replication_lag.b[uri,username,password]** — replication lag in bytes.  
+**pgsql.replication_lag.b[\<commonParams\>]** — replication lag in bytes.  
 *Returns:* Result of the
 ```sql
 SELECT pg_catalog.pg_wal_lsn_diff (received_lsn, pg_last_wal_replay_lsn())
@@ -567,7 +567,7 @@ FROM pg_stat_wal_receiver;
 ```
 > SQL query in bytes
 
-**pgsql.replication_lag.sec[uri,username,password]** — replication lag in seconds.  
+**pgsql.replication_lag.sec[\<commonParams\>]** — replication lag in seconds.  
 *Returns:* Result of the
 ```sql
 SELECT
@@ -579,41 +579,135 @@ END as lag
 ```
 > SQL query in seconds.
 
-**pgsql.replication.recovery_role[uri,username,password]** — recovery status.    
+**pgsql.replication.recovery_role[\<commonParams\>]** — recovery status.    
 *Returns:*
 - 1 — recovery is still in progress (standby mode)
 - 0 — master mode.
 
-**pgsql.replication.status[uri,username,password]** — status of replication.  
+**pgsql.replication.status[\<commonParams\>]** — status of replication.  
 *Returns:*
 - 0 — streaming is down
 - 1 — streaming is up
 - 2 — mastermode
 
-**pgsql.replication.process[uri,username,password]** — flush lag, write lag and replay lag per each sender process.
+**pgsql.replication.process[\<commonParams\>]** — flush lag, write lag and replay lag per each sender process.
 *Returns:* Result of the
 ```sql
-SELECT json_object_agg(application_name, row_to_json(T))
-FROM (
+WITH S AS (
 	SELECT
-		CONCAT(application_name, ' ', pid) AS application_name,
-		EXTRACT(epoch FROM COALESCE(flush_lag,'0'::interval)) as flush_lag, 
-		EXTRACT(epoch FROM COALESCE(replay_lag,'0'::interval)) as replay_lag,
-		EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) as write_lag
-		FROM pg_stat_replication
-	) T; 
+		application_name,
+		CONCAT(application_name, '@', COALESCE(host(client_addr), 'local')) AS replication_id,
+		client_port,
+		state,
+		EXTRACT(epoch FROM COALESCE(flush_lag, '0'::interval)) AS flush_lag,
+		EXTRACT(epoch FROM COALESCE(replay_lag, '0'::interval)) AS replay_lag,
+		EXTRACT(epoch FROM COALESCE(write_lag, '0'::interval)) AS write_lag
+	FROM pg_stat_replication
+)
+SELECT
+	bool_or(S.client_port IS NULL OR S.state IS NULL),
+	json_object_agg(K.key, json_build_object(
+		'application_name', S.application_name,
+		'replication_id', S.replication_id,
+		'flush_lag', S.flush_lag,
+		'replay_lag', S.replay_lag,
+		'write_lag', S.write_lag
+	))
+FROM S
+CROSS JOIN LATERAL (
+	SELECT S.replication_id AS key
+	UNION
+	SELECT S.application_name
+	WHERE S.application_name NOT IN (SELECT other.replication_id FROM S AS other)
+) K
 ```
 
-**pgsql.replication.process.discovery[uri,username,password]** - replication procces name discovery. 
+Metrics are available under both `replication_id` and `application_name` for compatibility with older templates.
+An `application_name` key is omitted if it equals another sender's `replication_id`.
+
+**pgsql.replication.process.discovery[\<commonParams\>]** — replication process discovery.
 *Returns:* Result of the
 ```sql
-SELECT 
-json_build_object('data',
-json_agg(json_build_object('{#APPLICATION_NAME}',
-CONCAT(application_name, ' ', pid))))		
-FROM 
-pg_stat_replication
+SELECT
+	bool_or(client_port IS NULL OR state IS NULL),
+	json_build_object(
+		'data',
+		COALESCE(
+			json_agg(json_build_object(
+				'{#APPLICATION_NAME}', application_name,
+				'{#REPLICATION_ID}', replication_id,
+				'{#CLIENT_ADDR}', client_addr,
+				'{#PID}', pid
+			)),
+			'[]'
+		)
+	)
+FROM (
+	SELECT
+		application_name,
+		CONCAT(application_name, '@', COALESCE(host(client_addr), 'local')) AS replication_id,
+		COALESCE(host(client_addr), '') AS client_addr,
+		client_port,
+		state,
+		pid
+	FROM pg_stat_replication
+) T
 ```
+
+Use `{#REPLICATION_ID}` to look up a sender's metrics. The identifier has the form `<application_name>@<client_addr>`,
+for example `walreceiver@192.0.2.10`, and depends only on the sender itself, so it does not change when other standbys
+connect or disconnect. For Unix-socket replication connections, `{#CLIENT_ADDR}` is empty and the identifier uses
+`local`, for example `walreceiver@local`.
+
+Templates that change item prototype keys from `{#APPLICATION_NAME}` to `{#REPLICATION_ID}` keep existing items and
+their history, because Zabbix server matches already discovered items by the previous prototype key, which is resolved
+with `{#APPLICATION_NAME}`.
+
+`{#PID}` identifies the current WAL sender process and can change after a reconnect; it is not part of the replication
+identifier. Legacy lookups by a duplicate application name remain ambiguous.
+
+**Choosing between `{#APPLICATION_NAME}` and `{#REPLICATION_ID}`**
+
+`{#REPLICATION_ID}` contains the standby's address as seen by the primary. When that address changes, for example
+after a Kubernetes pod restart, a DHCP lease change, a move to another host, or a switch between TCP and a Unix socket,
+the identifier changes too, and Zabbix creates a new item instead of continuing the existing item's history.
+
+`{#APPLICATION_NAME}` does not depend on the address, but standbys that keep the default `walreceiver` name, or share
+any other name, cannot be told apart by it.
+
+- Use `{#APPLICATION_NAME}` when every standby has a distinct, stable `application_name`. High-availability setups
+  such as Patroni or Kubernetes operators usually configure one per instance.
+- Use `{#REPLICATION_ID}` when standbys share an `application_name` and connect from stable addresses.
+
+The metrics of `pgsql.replication.process` are available under both identifiers, so a template can let users choose
+one per host, for example with a user macro that replaces `{#REPLICATION_ID}` with `{#APPLICATION_NAME}` in
+discovery preprocessing. Changing the choice later changes the item keys of all replication items on that host.
+
+Both keys require the monitoring user to have the `pg_monitor` or `pg_read_all_stats` role. Otherwise, PostgreSQL hides
+the WAL sender state and lag, even for senders that belong to the monitoring user, and the client address of other
+roles' senders. In that case, the keys return an error instead of non-unique identifiers or zero lag values.
+
+**Known limitation: duplicate standby identities**
+
+Replication identifiers are calculated from the sender connections visible in the monitored primary's
+`pg_stat_replication`. If two or more standbys connected to that primary share both `application_name` and
+`client_addr`, they receive the same `{#REPLICATION_ID}`. The address is the standby's client address as seen
+by the primary, not the primary's own address.
+
+This can occur when multiple standby instances run on one host, when their connections share a NAT address,
+or when they connect through Unix sockets. All Unix-socket connections have a NULL `client_addr`, represented
+as `local` in the identifier, so duplicate application names also collide in that case.
+
+The discovery output cannot identify these standbys separately, and their individual lag metrics cannot be
+reliably distinguished. This is a known limitation; the plugin does not automatically resolve the collision.
+To avoid it, assign each standby a distinct, stable `application_name` in its existing `primary_conninfo`
+and reload its PostgreSQL configuration. Distinct names also allow identifying standbys by `{#APPLICATION_NAME}`,
+which does not change when a standby's address changes.
+
+Two independent clusters do not collide merely because their primaries share an IP address or their standbys
+use the same application names. Each monitored primary has its own replication statistics and query results;
+for example, primaries at the same IP address on different ports are queried separately. The limitation above
+concerns indistinguishable sender connections within one primary's query result.
 
 **pgsql.uptime[\<commonParams\>]** — PostgreSQL uptime, in milliseconds.  
 *Returns:* Result of the
