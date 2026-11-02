@@ -29,6 +29,41 @@ import (
 
 var testParamDatabase = map[string]string{"Database": "postgres"}
 
+var _ plugin.ContextProvider = testContext{}
+
+// testContext provides the item context that Zabbix agent 2 passes to Export.
+type testContext struct{}
+
+func (testContext) ClientID() uint64 {
+	return 0
+}
+
+func (testContext) ItemID() uint64 {
+	return 0
+}
+
+//nolint:ireturn // Implements plugin.ContextProvider.
+func (testContext) Output() plugin.ResultWriter {
+	return nil
+}
+
+func (testContext) Meta() *plugin.Meta {
+	return nil
+}
+
+//nolint:ireturn // Implements plugin.ContextProvider.
+func (testContext) GlobalRegexp() plugin.RegexpMatcher {
+	return nil
+}
+
+func (testContext) Timeout() int {
+	return Impl.options.Timeout
+}
+
+func (testContext) Delay() string {
+	return ""
+}
+
 // TestMain does the before and after setup
 func TestMain(m *testing.M) {
 	var code int
@@ -68,7 +103,6 @@ func TestPlugin_Export(t *testing.T) {
 	type args struct {
 		key    string
 		params []string
-		ctx    plugin.ContextProvider
 	}
 
 	//Impl.Configure(&plugin.GlobalOptions{Timeout: 30}, nil)
@@ -86,35 +120,35 @@ func TestPlugin_Export(t *testing.T) {
 		{
 			"Check PG Ping",
 			&Impl,
-			args{keyPing, []string{pgAddr, pgUser, pgPwd}, nil},
+			args{keyPing, []string{pgAddr, pgUser, pgPwd}},
 			pingOk,
 			false,
 		},
 		{
 			"Too many parameters",
 			&Impl,
-			args{keyPing, []string{"param1", "param2", "param3", "param4", "param5"}, nil},
+			args{keyPing, []string{"param1", "param2", "param3", "param4", "param5"}},
 			nil,
 			true,
 		},
 		{
 			"Check wal handler",
 			&Impl,
-			args{keyWal, []string{pgAddr, pgUser, pgPwd}, nil},
+			args{keyWal, []string{pgAddr, pgUser, pgPwd}},
 			nil,
 			false,
 		},
 		{
 			"Check custom queries handler. Should return 1 as text",
 			&Impl,
-			args{keyCustomQuery, []string{pgAddr, pgUser, pgPwd, pgDb, "TestQuery", "echo"}, nil},
+			args{keyCustomQuery, []string{pgAddr, pgUser, pgPwd, pgDb, "TestQuery", "echo"}},
 			"[{\"res\":\"echo\"}]",
 			false,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotResult, err := tt.p.Export(tt.args.key, tt.args.params, tt.args.ctx)
+			gotResult, err := tt.p.Export(tt.args.key, tt.args.params, testContext{})
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Plugin.Export() error = %v, wantErr %v", err, tt.wantErr)
 				return
