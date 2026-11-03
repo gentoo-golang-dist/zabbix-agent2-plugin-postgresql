@@ -326,10 +326,10 @@ func createDSN(options *dsnOptions) string {
 	return "postgresql://?" + strings.ReplaceAll(values.Encode(), "+", "%20")
 }
 
-// pgxCacheMode maps the legacy CacheMode values to their pgx/v5 equivalents.
+// pgxCacheMode maps legacy and empty (non-session) CacheMode values to their pgx/v5 equivalents.
 func pgxCacheMode(mode string) string {
 	switch mode {
-	case cacheModePrepareLegacy:
+	case "", cacheModePrepareLegacy:
 		return cacheModeCacheStatement
 	case cacheModeDescribeLegacy:
 		return cacheModeCacheDescribe

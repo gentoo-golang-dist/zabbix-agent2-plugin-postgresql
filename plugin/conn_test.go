@@ -185,7 +185,7 @@ func Test_pgxCacheMode(t *testing.T) {
 			args{
 				"",
 			},
-			"",
+			cacheModeCacheStatement,
 		},
 		{
 			"+cacheDescribe",
@@ -253,6 +253,13 @@ func Test_createConnID(t *testing.T) {
 			args{
 				cacheModeCacheDescribe,
 				cacheModeDescribeLegacy,
+			},
+		},
+		{
+			"+emptyDefault",
+			args{
+				cacheModeCacheStatement,
+				"",
 			},
 		},
 	}
