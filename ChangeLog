@@ -51,6 +51,7 @@ Changes for 7.4.17rc1
 New features:
 
 Bug fixes:
+...G...... [ZBX-27876] fixed replication process discovery with duplicate application names (opucka)
 
 --------------------------------------------------------------------------------
 Changes for 7.4.16
@@ -469,6 +470,7 @@ Changes for 7.0.33rc1
 New features:
 
 Bug fixes:
+...G...... [ZBX-27876] fixed replication process discovery with duplicate application names (opucka)
 
 --------------------------------------------------------------------------------
 Changes for 7.0.32
