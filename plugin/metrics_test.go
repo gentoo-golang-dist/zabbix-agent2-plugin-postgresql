@@ -46,6 +46,7 @@ func Test_getParameters(t *testing.T) {
 				paramTLSCertFile,
 				paramTLSKeyFile,
 				paramCacheMode,
+				paramConnTimeout,
 			},
 		},
 		{
@@ -61,6 +62,7 @@ func Test_getParameters(t *testing.T) {
 				paramTLSCertFile,
 				paramTLSKeyFile,
 				paramCacheMode,
+				paramConnTimeout,
 			},
 		},
 		{
@@ -82,6 +84,7 @@ func Test_getParameters(t *testing.T) {
 				paramTLSCertFile,
 				paramTLSKeyFile,
 				paramCacheMode,
+				paramConnTimeout,
 			},
 		},
 	}
