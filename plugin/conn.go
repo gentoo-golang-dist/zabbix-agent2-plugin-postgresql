@@ -25,8 +25,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v4/pgxpool"
-	"github.com/jackc/pgx/v4/stdlib"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/omeid/go-yarn"
 	"golang.zabbix.com/sdk/errs"
 	"golang.zabbix.com/sdk/log"
@@ -36,13 +36,17 @@ import (
 )
 
 const (
-	// pgx dns field names
-	password  = "password"
-	sslMode   = "sslmode"
-	rootCA    = "sslrootcert"
-	cert      = "sslcert"
-	key       = "sslkey"
-	cacheMode = "statement_cache_mode"
+	// pgx DSN parameter names.
+	dsnHost          = "host"
+	dsnPort          = "port"
+	dsnDatabase      = "dbname"
+	dsnUser          = "user"
+	dsnPassword      = "password"
+	dsnSSLMode       = "sslmode"
+	dsnSSLRootCert   = "sslrootcert"
+	dsnSSLCert       = "sslcert"
+	dsnSSLKey        = "sslkey"
+	dsnQueryExecMode = "default_query_exec_mode"
 
 	// connType
 	disable    = "disable"
@@ -75,6 +79,16 @@ type PGConn struct {
 type connID struct {
 	uri       uri.URI
 	cacheMode string
+}
+
+type dsnOptions struct {
+	host       string
+	port       string
+	dbname     string
+	user       string
+	password   string
+	cacheMode  string
+	tlsDetails *tlsconfig.Details
 }
 
 var errorQueryNotFound = "query %q not found"
@@ -217,7 +231,9 @@ func (c *ConnManager) housekeeper(ctx context.Context, interval time.Duration) {
 }
 
 // create creates a new connection with given credentials.
-func (c *ConnManager) create(ci connID, details tlsconfig.Details) (*PGConn, error) {
+//
+//nolint:gocritic,funcorder // we'll fix this during refactor.
+func (c *ConnManager) create(ci connID, details *tlsconfig.Details) (*PGConn, error) {
 	ctx := context.Background()
 
 	host := ci.uri.Host()
@@ -241,15 +257,15 @@ func (c *ConnManager) create(ci connID, details tlsconfig.Details) (*PGConn, err
 	}
 
 	client, err := createClient(
-		createDNS(
-			host,
-			port,
-			dbname,
-			ci.uri.User(),
-			ci.uri.Password(),
-			ci.cacheMode,
-			details,
-		),
+		createDSN(&dsnOptions{
+			host:       host,
+			port:       port,
+			dbname:     dbname,
+			user:       ci.uri.User(),
+			password:   ci.uri.Password(),
+			cacheMode:  ci.cacheMode,
+			tlsDetails: details,
+		}),
 		c.connectTimeout,
 	)
 	if err != nil {
@@ -280,25 +296,46 @@ func (c *ConnManager) create(ci connID, details tlsconfig.Details) (*PGConn, err
 	}, nil
 }
 
-func createDNS(host, port, dbname, user, pass, mode string, details tlsconfig.Details) string {
-	dsn := fmt.Sprintf("host=%s port=%s dbname=%s user=%s", host, port, dbname, user)
-
-	tmp := map[string]string{
-		password:  pass,
-		sslMode:   string(details.TLSConnect),
-		rootCA:    details.TLSCaFile,
-		cert:      details.TLSCertFile,
-		key:       details.TLSKeyFile,
-		cacheMode: mode,
+func createDSN(options *dsnOptions) string {
+	values := url.Values{
+		dsnHost:     {options.host},
+		dsnPort:     {options.port},
+		dsnDatabase: {options.dbname},
+		dsnUser:     {options.user},
 	}
 
-	for k, v := range tmp {
-		if v != "" {
-			dsn = fmt.Sprintf("%s %s=%s", dsn, k, v)
+	optional := map[string]string{
+		dsnPassword:      options.password,
+		dsnSSLMode:       string(options.tlsDetails.TLSConnect),
+		dsnSSLRootCert:   options.tlsDetails.TLSCaFile,
+		dsnSSLCert:       options.tlsDetails.TLSCertFile,
+		dsnSSLKey:        options.tlsDetails.TLSKeyFile,
+		dsnQueryExecMode: options.cacheMode,
+	}
+
+	for key, value := range optional {
+		if value != "" {
+			values.Set(key, value)
 		}
 	}
 
-	return dsn
+	// pgx requires "postgresql://" to parse the DSN as a URI:
+	// https://github.com/jackc/pgx/blob/v5.11.0/pgconn/config.go#L359-L366
+	// "?" puts all fields in the query; PostgreSQL requires "%20" for spaces, while url.Values.Encode uses "+":
+	// https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING-URIS
+	return "postgresql://?" + strings.ReplaceAll(values.Encode(), "+", "%20")
+}
+
+// pgxCacheMode maps legacy and empty (non-session) CacheMode values to their pgx/v5 equivalents.
+func pgxCacheMode(mode string) string {
+	switch mode {
+	case "", cacheModePrepareLegacy:
+		return cacheModeCacheStatement
+	case cacheModeDescribeLegacy:
+		return cacheModeCacheDescribe
+	default:
+		return mode
+	}
 }
 
 func renameTLS(in string) string {
@@ -342,7 +379,7 @@ func (c *ConnManager) GetConnection(
 		return conn, nil
 	}
 
-	details, err := getTlsDetails(params)
+	details, err := getTLSDetails(params)
 	if err != nil {
 		return nil, err
 	}
@@ -389,7 +426,7 @@ func (c *ConnManager) setConn(cd connID, conn *PGConn) *PGConn { //nolint:gocrit
 	return conn
 }
 
-func getTlsDetails(params map[string]string) (tlsconfig.Details, error) {
+func getTLSDetails(params map[string]string) (*tlsconfig.Details, error) {
 	tlsType := renameTLS(params[tlsConnectParam])
 	validateCA := true
 
@@ -417,8 +454,11 @@ func getTlsDetails(params map[string]string) (tlsconfig.Details, error) {
 	}
 
 	err := details.Validate(validateCA, false, false)
+	if err != nil {
+		return nil, errs.Wrap(err, "cannot validate TLS configuration")
+	}
 
-	return details, err
+	return &details, nil
 }
 
 func createConnID(params map[string]string) (connID, error) {
@@ -432,5 +472,5 @@ func createConnID(params map[string]string) (connID, error) {
 		return connID{}, err
 	}
 
-	return connID{uri: *u, cacheMode: params[cacheModeParam]}, nil
+	return connID{uri: *u, cacheMode: pgxCacheMode(params[cacheModeParam])}, nil
 }

@@ -11,7 +11,9 @@ You can extend it or create your template for your specific needs.
 - If building from source: Latest or second-latest stable Go version (see go.mod for exact version requirements)
 
 ## Supported versions
-PostgreSQL, version 10, 11, 12, 13, 14, 15, 16, 17
+PostgreSQL versions 14, 15, 16, 17 and 18.
+
+Older versions may work, but are untested and unsupported.
 
 ## Plugin setup
 *Plugins.PostgreSQL.System.Path* variable needs to be set in Zabbix agent 2 configuration file with the path to the
@@ -68,8 +70,14 @@ Global item-type timeout (or individual item timeout) will override this value i
 *Default value:* 
 
 **Plugins.PostgreSQL.Sessions.*.CacheMode** — Cache mode for PostgreSQL connection.
-*Default value:* prepare
-*Accepted values:*  prepare, describe
+*Default value:* cache_statement
+*Accepted values:*
+* cache_statement — creates and caches prepared statements on the PostgreSQL server.
+* cache_describe — caches statement descriptions without creating named prepared statements on the PostgreSQL server.
+
+For compatibility with existing configurations, the legacy values are translated as follows:
+* prepare → cache_statement
+* describe → cache_describe
 
 ### Configuring connection
 A connection can be configured using either keys' parameters or named sessions.     
@@ -102,7 +110,7 @@ If you use ConnString as a session name, just skip the rest of the connection pa
  
 #### Using named sessions
 Named sessions allow you to define specific parameters for each PostgreSQL instance. Currently, these are the
-supported parameters: Uri, User, Password, Service, TLSConnect, TLSCAFile, TLSCertFile and TLSKeyFile. 
+supported parameters: Uri, User, Password, Database, TLSConnect, TLSCAFile, TLSCertFile, TLSKeyFile and CacheMode.
 It's a bit more secure way to store credentials compared to item keys or macros.  
 
 E.g: suppose you have two PostgreSQL instances: "Prod" and "Test". 
@@ -116,16 +124,18 @@ You should add the following options to the agent configuration file:
     Plugins.PostgreSQL.Sessions.Prod.TLSCAFile=/path/to/ca_file
     Plugins.PostgreSQL.Sessions.Prod.TLSCertFile=/path/to/cert_file
     Plugins.PostgreSQL.Sessions.Prod.TLSKeyFile=/path/to/key_file
+    Plugins.PostgreSQL.Sessions.Prod.CacheMode=cache_statement
     
     Plugins.PostgreSQL.Sessions.Test.Uri=tcp://192.168.0.1:5432
     Plugins.PostgreSQL.Sessions.Test.User=<UserForTest>
     Plugins.PostgreSQL.Sessions.Test.Password=<PasswordForTest>
-    Plugins.PostgreSQL.Sessions.Test.Service=testdb
+    Plugins.PostgreSQL.Sessions.Test.Database=testdb
     Plugins.PostgreSQL.Sessions.Test.TLSConnect=verify_ca
     Plugins.PostgreSQL.Sessions.Test.TLSCAFile=/path/to/test/ca_file
     Plugins.PostgreSQL.Sessions.Test.TLSCertFile=/path/to/test/cert_file
     Plugins.PostgreSQL.Sessions.Test.TLSKeyFile=/path/to/test/key_file
-        
+    Plugins.PostgreSQL.Sessions.Test.CacheMode=cache_describe
+
 Then you will be able to use these names as the 1st parameter (ConnString) in keys instead of URIs, e.g:
 
     pgsql.ping[Prod]
@@ -302,8 +312,8 @@ Then JSON is proceeded by dependent items of:
 in milliseconds. 
 - pgsql.dbstat.sum.blk_write_time["{#DBNAME}"] — time spent writing data file blocks by backends in this database, 
 in milliseconds. 
-- pgsql.dbstat.sum.checksum_failures["{#DBNAME}"] — number of data page checksum failures detected (or on a shared 
-object), or NULL if data checksums are not enabled (PostgreSQL version 12 only). 
+- pgsql.dbstat.sum.checksum_failures["{#DBNAME}"] — number of data page checksum failures detected (or on a shared
+object).
 - pgsql.dbstat.blks_read.rate["{#DBNAME}"] — number of disk blocks read in this database. 
 - pgsql.dbstat.deadlocks.rate["{#DBNAME}"] — number of deadlocks detected in this database. 
 - pgsql.dbstat.blks_hit.rate["{#DBNAME}"] — number of times disk blocks were found already in the buffer cache, so that 
@@ -357,8 +367,7 @@ Then JSON is proceeded by dependent items of:
 - pgsql.dbstat.numbackends — number of backends currently connected to this database.
 - pgsql.dbstat.sum.blk_read_time — time spent reading data file blocks by backends in this database, in milliseconds.
 - pgsql.dbstat.sum.blk_write_time — time spent writing data file blocks by backends in this database, in milliseconds.
-- pgsql.dbstat.sum.checksum_failures — number of data page checksum failures detected (or on a shared object), or NULL 
-if data checksums are not enabled (PostgreSQL version 12 only).
+- pgsql.dbstat.sum.checksum_failures — number of data page checksum failures detected (or on a shared object).
 - pgsql.dbstat.sum.xact_commit — number of transactions in this database that have been committed.
 - pgsql.dbstat.sum.conflicts — number of queries canceled due to conflicts with recovery in this database. 
 Conflicts occur only on standby servers; see pg_stat_database_conflicts for details.

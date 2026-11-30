@@ -64,6 +64,11 @@ const (
 	tlsCertParam    = "TLSCertFile"
 	tlsKeyParam     = "TLSKeyFile"
 	cacheModeParam  = "CacheMode"
+
+	cacheModeCacheStatement = "cache_statement"
+	cacheModeCacheDescribe  = "cache_describe"
+	cacheModePrepareLegacy  = "prepare"
+	cacheModeDescribeLegacy = "describe"
 )
 
 var uriDefaults = &uri.Defaults{Scheme: "tcp", Port: "5432"}
@@ -95,8 +100,16 @@ var (
 	paramTLSCertFile = metric.NewSessionOnlyParam(tlsCertParam, "TLS cert file path.").WithDefault("")
 	paramTLSKeyFile  = metric.NewSessionOnlyParam(tlsKeyParam, "TLS key file path.").WithDefault("")
 	paramCacheMode   = metric.NewSessionOnlyParam(cacheModeParam, "Cache mode for postgresql connections.").
-				WithDefault("prepare").
-				WithValidator(metric.SetValidator{Set: []string{"prepare", "describe"}, CaseInsensitive: false})
+				WithDefault(cacheModeCacheStatement).
+				WithValidator(metric.SetValidator{
+			Set: []string{
+				cacheModeCacheStatement,
+				cacheModeCacheDescribe,
+				cacheModePrepareLegacy,
+				cacheModeDescribeLegacy,
+			},
+			CaseInsensitive: false,
+		})
 	paramQueryName = metric.NewParam(
 		"QueryName", "Name of a custom query (must be equal to a name of an SQL file without an extension).",
 	).SetRequired()

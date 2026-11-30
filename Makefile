@@ -103,6 +103,9 @@ endif
 	go clean "$(TOPDIR)/..."
 
 check:
+	go test -v "$(TOPDIR)/..."
+
+check-integration:
 	go test -v -tags postgresql_tests "$(TOPDIR)/..."
 
 style:

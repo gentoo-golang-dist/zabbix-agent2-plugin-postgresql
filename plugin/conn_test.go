@@ -15,13 +15,17 @@
 package plugin
 
 import (
-	"strings"
+	"net/url"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.zabbix.com/sdk/tlsconfig"
 )
 
-func Test_createDNS(t *testing.T) {
+func Test_createDSN(t *testing.T) {
+	t.Parallel()
+
 	type args struct {
 		host     string
 		port     string
@@ -80,6 +84,7 @@ func Test_createDNS(t *testing.T) {
 				port:   "123",
 				dbname: "postgres",
 				user:   "foo",
+				mode:   cacheModeCacheStatement,
 				details: tlsconfig.Details{
 					TLSConnect:  "verify-full",
 					TLSCaFile:   "path/to/ca",
@@ -90,41 +95,11 @@ func Test_createDNS(t *testing.T) {
 				"host=127.0.0.1", "port=123",
 				"dbname=postgres",
 				"user=foo",
+				"default_query_exec_mode=cache_statement",
 				"sslmode=verify-full",
 				"sslrootcert=path/to/ca",
 				"sslcert=path/to/cert",
 				"sslkey=path/to/key",
-			},
-		},
-		{
-			"mode describe",
-			args{
-				host:   "127.0.0.1",
-				port:   "123",
-				dbname: "postgres",
-				user:   "foo",
-				mode:   "describe",
-			},
-			[]string{
-				"host=127.0.0.1", "port=123",
-				"dbname=postgres",
-				"user=foo",
-				"statement_cache_mode=describe",
-			},
-		}, {
-			"mode prepare",
-			args{
-				host:   "127.0.0.1",
-				port:   "123",
-				dbname: "postgres",
-				user:   "foo",
-				mode:   "prepare",
-			},
-			[]string{
-				"host=127.0.0.1", "port=123",
-				"dbname=postgres",
-				"user=foo",
-				"statement_cache_mode=prepare",
 			},
 		},
 		{
@@ -134,7 +109,6 @@ func Test_createDNS(t *testing.T) {
 				port:   "123",
 				dbname: "postgres",
 				user:   "foo",
-				mode:   "prepare",
 				details: tlsconfig.Details{
 					TLSConnect:  "verify-full",
 					TLSCaFile:   "path/to/ca",
@@ -145,7 +119,6 @@ func Test_createDNS(t *testing.T) {
 				"host=127.0.0.1", "port=123",
 				"dbname=postgres",
 				"user=foo",
-				"statement_cache_mode=prepare",
 				"sslmode=verify-full",
 				"sslrootcert=path/to/ca",
 				"sslcert=path/to/cert",
@@ -155,22 +128,274 @@ func Test_createDNS(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tmp := createDNS(
-				tt.args.host,
-				tt.args.port,
-				tt.args.dbname,
-				tt.args.user,
-				tt.args.password,
-				tt.args.mode,
-				tt.args.details,
-			)
+			t.Parallel()
 
-			if !sameValues(strings.Split(tmp, " "), tt.want) {
+			dsn := createDSN(&dsnOptions{
+				host:       tt.args.host,
+				port:       tt.args.port,
+				dbname:     tt.args.dbname,
+				user:       tt.args.user,
+				password:   tt.args.password,
+				cacheMode:  tt.args.mode,
+				tlsDetails: &tt.args.details,
+			})
+
+			parsed, err := url.Parse(dsn)
+			if err != nil {
+				t.Fatalf("createDSN() returned an invalid URL: %v", err)
+			}
+
+			if parsed.Scheme != "postgresql" {
+				t.Errorf("createDSN() scheme = %q, want postgresql", parsed.Scheme)
+			}
+
+			got := queryValues(parsed.Query())
+			if !sameValues(got, tt.want) {
 				t.Errorf(
-					"createDNS() = %v, want %v, test checks for values and not value order",
-					tmp,
-					strings.Join(tt.want, " "),
+					"createDSN() values = %v, want %v, test checks for values and not value order",
+					got,
+					tt.want,
 				)
+			}
+		})
+	}
+}
+
+func Test_pgxCacheMode(t *testing.T) {
+	t.Parallel()
+
+	type args struct {
+		mode string
+	}
+
+	tests := []struct {
+		name string
+		args args
+		want string
+	}{
+		{
+			"+valid",
+			args{
+				cacheModeCacheStatement,
+			},
+			cacheModeCacheStatement,
+		},
+		{
+			"+empty",
+			args{
+				"",
+			},
+			cacheModeCacheStatement,
+		},
+		{
+			"+cacheDescribe",
+			args{
+				cacheModeCacheDescribe,
+			},
+			cacheModeCacheDescribe,
+		},
+		{
+			"+prepareLegacy",
+			args{
+				cacheModePrepareLegacy,
+			},
+			cacheModeCacheStatement,
+		},
+		{
+			"+describeLegacy",
+			args{
+				cacheModeDescribeLegacy,
+			},
+			cacheModeCacheDescribe,
+		},
+		{
+			"-invalid",
+			args{
+				invalidCacheMode,
+			},
+			invalidCacheMode,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := pgxCacheMode(tt.args.mode)
+			if got != tt.want {
+				t.Fatalf("pgxCacheMode() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_createConnID(t *testing.T) {
+	t.Parallel()
+
+	type args struct {
+		cacheMode       string
+		legacyCacheMode string
+	}
+
+	tests := []struct {
+		name string
+		args args
+	}{
+		{
+			"+valid",
+			args{
+				cacheModeCacheStatement,
+				cacheModePrepareLegacy,
+			},
+		},
+		{
+			"+describeLegacy",
+			args{
+				cacheModeCacheDescribe,
+				cacheModeDescribeLegacy,
+			},
+		},
+		{
+			"+emptyDefault",
+			args{
+				cacheModeCacheStatement,
+				"",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			params := map[string]string{
+				uriParam:       "tcp://localhost:5432",
+				userParam:      "postgres",
+				passwordParam:  "",
+				databaseParam:  "postgres",
+				cacheModeParam: tt.args.cacheMode,
+			}
+
+			currentID, err := createConnID(params)
+			if err != nil {
+				t.Fatalf("createConnID() error = %v", err)
+			}
+
+			params[cacheModeParam] = tt.args.legacyCacheMode
+
+			legacyID, err := createConnID(params)
+			if err != nil {
+				t.Fatalf("createConnID() error = %v", err)
+			}
+
+			if currentID != legacyID {
+				t.Fatalf(
+					"createConnID() returned different identifiers for equivalent cache modes %q and %q",
+					tt.args.cacheMode,
+					tt.args.legacyCacheMode,
+				)
+			}
+		})
+	}
+}
+
+func Test_createDSNEncodesURLValues(t *testing.T) {
+	t.Parallel()
+
+	type want struct {
+		host                 string
+		database             string
+		user                 string
+		password             string
+		defaultQueryExecMode string
+	}
+
+	tests := []struct {
+		name    string
+		options *dsnOptions
+		want    want
+	}{
+		{
+			"+valid",
+			&dsnOptions{
+				host:       "database host",
+				port:       "5432",
+				dbname:     "database name",
+				user:       "user name",
+				password:   `pass word'\tail`,
+				cacheMode:  cacheModeCacheStatement,
+				tlsDetails: &tlsconfig.Details{},
+			},
+			want{
+				host:                 "database host",
+				database:             "database name",
+				user:                 "user name",
+				password:             `pass word'\tail`,
+				defaultQueryExecMode: "cache statement",
+			},
+		},
+		{
+			"+literalPlusInPassword",
+			&dsnOptions{
+				host:       "database host",
+				port:       "5432",
+				dbname:     "database name",
+				user:       "user name",
+				password:   "pass+word",
+				cacheMode:  cacheModeCacheStatement,
+				tlsDetails: &tlsconfig.Details{},
+			},
+			want{
+				host:                 "database host",
+				database:             "database name",
+				user:                 "user name",
+				password:             "pass+word",
+				defaultQueryExecMode: "cache statement",
+			},
+		},
+		{
+			"+ipv6Host",
+			&dsnOptions{
+				host:       "::1",
+				port:       "5432",
+				dbname:     "database name",
+				user:       "user name",
+				password:   `pass word'\tail`,
+				cacheMode:  cacheModeCacheStatement,
+				tlsDetails: &tlsconfig.Details{},
+			},
+			want{
+				host:                 "::1",
+				database:             "database name",
+				user:                 "user name",
+				password:             `pass word'\tail`,
+				defaultQueryExecMode: "cache statement",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dsn := createDSN(tt.options)
+
+			config, err := pgxpool.ParseConfig(dsn)
+			if err != nil {
+				t.Fatalf("createDSN() produced an invalid connection string: %v", err)
+			}
+
+			got := want{
+				host:                 config.ConnConfig.Host,
+				database:             config.ConnConfig.Database,
+				user:                 config.ConnConfig.User,
+				password:             config.ConnConfig.Password,
+				defaultQueryExecMode: config.ConnConfig.DefaultQueryExecMode.String(),
+			}
+
+			diff := cmp.Diff(tt.want, got, cmp.AllowUnexported(want{}))
+			if diff != "" {
+				t.Fatalf("createDSN() parsed configuration mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -223,4 +448,16 @@ func sameValues(x, y []string) bool {
 	}
 
 	return len(dif) == 0
+}
+
+func queryValues(values url.Values) []string {
+	result := make([]string, 0, len(values))
+
+	for key, entries := range values {
+		for _, value := range entries {
+			result = append(result, key+"="+value)
+		}
+	}
+
+	return result
 }
