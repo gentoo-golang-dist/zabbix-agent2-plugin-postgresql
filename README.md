@@ -7,11 +7,11 @@ congestion, latency, CPU and memory usage. Best for use in conjunction with the 
 You can extend it or create your template for your specific needs.
 
 ## Requirements
-- Zabbix Agent 2.
+- Zabbix agent 2.
 - If building from source: Latest or second-latest stable Go version (see go.mod for exact version requirements)
 
 ## Supported versions
-PostgreSQL versions 14, 15, 16, 17 and 18.
+PostgreSQL versions 14, 15, 16, 17, 18 and 19.
 
 Older versions may work, but are untested and unsupported.
 
