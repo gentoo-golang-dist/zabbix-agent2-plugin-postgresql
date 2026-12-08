@@ -4,6 +4,7 @@ New features:
 
 Bug fixes:
 ...G...... [ZBX-27876] fixed replication process discovery with duplicate application names (opucka)
+...G...... [ZBX-28463] added PostgreSQL 19 to supported versions (esneiders)
 
 --------------------------------------------------------------------------------
 Changes for 8.0.0
@@ -472,6 +473,7 @@ New features:
 
 Bug fixes:
 ...G...... [ZBX-27876] fixed replication process discovery with duplicate application names (opucka)
+...G...... [ZBX-28463] added PostgreSQL 19 to supported versions (esneiders)
 
 --------------------------------------------------------------------------------
 Changes for 7.0.32
