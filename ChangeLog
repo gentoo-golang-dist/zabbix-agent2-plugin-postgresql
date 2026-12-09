@@ -1,7 +1,5 @@
 Changes for 8.0.1rc1
 
-New features:
-
 Bug fixes:
 ...G...... [ZBX-27876] fixed replication process discovery with duplicate application names (opucka)
 ...G...... [ZBX-28463] added PostgreSQL 19 to supported versions (esneiders)
